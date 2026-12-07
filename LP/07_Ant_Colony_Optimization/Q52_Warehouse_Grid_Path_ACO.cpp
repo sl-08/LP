@@ -1,6 +1,7 @@
 
 #include<iostream>
 #include<cstdlib>
+#include<ctime>
 #include<cmath>
 using namespace std;
 
@@ -26,25 +27,63 @@ int dy[4]={0,0,-1,1};
 int startX=0,startY=0;
 int endX=5,endY=5;
 
+double rho=0.5,Q=1;
+
+// Initialize pheromone
 void initialize(){
-    for(int i=0;i<N;i++)
-        for(int j=0;j<N;j++)
-            for(int k=0;k<4;k++)
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
+            for(int k=0;k<4;k++){
                 pheromone[i][j][k]=1;
+            }
+        }
+    }
 }
 
+// Calculate heuristic distance
 int heuristic(int x,int y){
     return abs(endX-x)+abs(endY-y);
 }
 
+// Check valid cell
 bool valid(int x,int y){
-    return x>=0 && x<N && y>=0 && y<N && grid[x][y]==0;
+    return x>=0 && x<N &&
+           y>=0 && y<N &&
+           grid[x][y]==0;
 }
 
-bool findPath(int pathX[],int pathY[],int &length){
+// Select next direction
+int selectNext(int x,int y,bool visited[N][N]){
+    int next=-1;
+    double best=-1;
+
+    for(int k=0;k<4;k++){
+
+        int nx=x+dx[k];
+        int ny=y+dy[k];
+
+        if(valid(nx,ny) && !visited[nx][ny]){
+
+            double score=pheromone[x][y][k]/
+                         (1+heuristic(nx,ny));
+
+            if(score>best){
+                best=score;
+                next=k;
+            }
+        }
+    }
+
+    return next;
+}
+
+// Construct robot path
+bool constructPath(int pathX[],int pathY[],int &length){
     bool visited[N][N]={false};
 
-    int x=startX,y=startY;
+    int x=startX;
+    int y=startY;
+
     length=0;
 
     pathX[length]=x;
@@ -58,23 +97,7 @@ bool findPath(int pathX[],int pathY[],int &length){
         if(x==endX && y==endY)
             return true;
 
-        int next=-1;
-        double best=-1;
-
-        for(int k=0;k<4;k++){
-            int nx=x+dx[k];
-            int ny=y+dy[k];
-
-            if(valid(nx,ny) && !visited[nx][ny]){
-                double score=pheromone[x][y][k]/
-                             (1+heuristic(nx,ny));
-
-                if(score>best){
-                    best=score;
-                    next=k;
-                }
-            }
-        }
+        int next=selectNext(x,y,visited);
 
         if(next==-1)
             return false;
@@ -92,71 +115,43 @@ bool findPath(int pathX[],int pathY[],int &length){
     return false;
 }
 
-int main(){
-    initialize();
-
-    int bestX[N*N],bestY[N*N];
-    int bestLength=0;
-
-    cout<<"Warehouse Robot Pathfinding using ACO\n";
-
-    for(int it=0;it<ITER;it++){
-
-        int pathX[N*N],pathY[N*N];
-        int length;
-
-        for(int a=0;a<ANT;a++){
-
-            if(findPath(pathX,pathY,length)){
-
-                if(bestLength==0 || length<bestLength){
-                    bestLength=length;
-
-                    for(int i=0;i<length;i++){
-                        bestX[i]=pathX[i];
-                        bestY[i]=pathY[i];
-                    }
-                }
-            }
-        }
-
-        // Pheromone evaporation
-        for(int i=0;i<N;i++)
-            for(int j=0;j<N;j++)
-                for(int k=0;k<4;k++)
-                    pheromone[i][j][k]*=0.5;
-
-        // Pheromone update
-        if(bestLength>0){
-            for(int i=0;i<bestLength-1;i++){
-                int x=bestX[i];
-                int y=bestY[i];
-                int nx=bestX[i+1];
-                int ny=bestY[i+1];
-
-                for(int k=0;k<4;k++){
-                    if(x+dx[k]==nx && y+dy[k]==ny)
-                        pheromone[x][y][k]+=1.0/bestLength;
-                }
+// Pheromone evaporation
+void evaporate(){
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
+            for(int k=0;k<4;k++){
+                pheromone[i][j][k]*=(1-rho);
             }
         }
     }
+}
 
-    if(bestLength==0){
-        cout<<"No valid path found!";
-        return 0;
+// Pheromone deposition
+void deposit(int pathX[],int pathY[],int length){
+
+    if(length<=1) return;
+
+    for(int i=0;i<length-1;i++){
+
+        int x=pathX[i];
+        int y=pathY[i];
+
+        int nx=pathX[i+1];
+        int ny=pathY[i+1];
+
+        for(int k=0;k<4;k++){
+
+            if(x+dx[k]==nx && y+dy[k]==ny){
+
+                pheromone[x][y][k]+=Q/(length-1);
+            }
+        }
     }
+}
 
-    cout<<"\nOptimized Robot Path:\n";
+// Display warehouse grid
+void displayGrid(int bestX[],int bestY[],int bestLength){
 
-    for(int i=0;i<bestLength;i++)
-        cout<<"("<<bestX[i]<<","<<bestY[i]<<") -> ";
-
-    cout<<"END";
-
-    cout<<"\nTotal Path Steps: "<<bestLength-1<<endl;
-
-    // Display grid with optimized path
     cout<<"\nWarehouse Grid:\n";
 
     for(int i=0;i<N;i++){
@@ -164,9 +159,10 @@ int main(){
 
             bool onPath=false;
 
-            for(int k=0;k<bestLength;k++)
+            for(int k=0;k<bestLength;k++){
                 if(bestX[k]==i && bestY[k]==j)
                     onPath=true;
+            }
 
             if(i==startX && j==startY)
                 cout<<"S ";
@@ -179,8 +175,74 @@ int main(){
             else
                 cout<<". ";
         }
+
         cout<<endl;
     }
+}
+
+int main(){
+
+    srand(1);
+    initialize();
+
+    int bestX[N*N],bestY[N*N];
+    int bestLength=0;
+
+    cout<<"Warehouse Robot Pathfinding using ACO\n";
+
+    // ACO iterations
+    for(int it=0;it<ITER;it++){
+
+        int pathsX[ANT][N*N];
+        int pathsY[ANT][N*N];
+        int lengths[ANT];
+
+        for(int a=0;a<ANT;a++){
+
+            if(constructPath(pathsX[a],pathsY[a],lengths[a])){
+
+                if(bestLength==0 || lengths[a]<bestLength){
+
+                    bestLength=lengths[a];
+
+                    for(int j=0;j<bestLength;j++){
+                        bestX[j]=pathsX[a][j];
+                        bestY[j]=pathsY[a][j];
+                    }
+                }
+            }
+        }
+
+        evaporate();
+
+        for(int a=0;a<ANT;a++){
+
+            if(lengths[a]>0){
+                deposit(pathsX[a],pathsY[a],lengths[a]);
+            }
+        }
+
+        cout<<"Iteration "<<it+1
+            <<" Best Steps: "<<bestLength-1<<endl;
+    }
+
+    if(bestLength==0){
+        cout<<"No valid path found!";
+        return 0;
+    }
+
+    cout<<"\nOptimized Robot Path:\n";
+
+    for(int i=0;i<bestLength;i++){
+        cout<<"("<<bestX[i]<<","<<bestY[i]<<")";
+
+        if(i<bestLength-1)
+            cout<<" -> ";
+    }
+
+    cout<<"\nTotal Path Steps: "<<bestLength-1<<endl;
+
+    displayGrid(bestX,bestY,bestLength);
 
     return 0;
 }
