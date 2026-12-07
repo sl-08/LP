@@ -1,6 +1,8 @@
 
 #include<iostream>
 #include<cstdlib>
+#include<ctime>
+#include<cmath>
 using namespace std;
 
 #define N 10
@@ -23,19 +25,29 @@ double cost[N][N]={
 
 double pheromone[N][N];
 
+double alpha=1,beta=2,rho=0.5,Q=1;
+
+// Initialize pheromone
 void initialize(){
-    for(int i=0;i<N;i++)
-        for(int j=0;j<N;j++)
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
             pheromone[i][j]=1;
+        }
+    }
 }
 
+// Select next job
 int selectNext(int current,bool visited[]){
     int next=-1;
     double best=-1;
 
     for(int i=0;i<N;i++){
         if(!visited[i] && cost[current][i]>0){
-            double score=pheromone[current][i]/cost[current][i];
+
+            double heuristic=1.0/cost[current][i];
+
+            double score=pow(pheromone[current][i],alpha)
+                        *pow(heuristic,beta);
 
             if(score>best){
                 best=score;
@@ -43,9 +55,11 @@ int selectNext(int current,bool visited[]){
             }
         }
     }
+
     return next;
 }
 
+// Construct job sequence
 void constructTour(int tour[],double &time){
     bool visited[N]={false};
 
@@ -55,6 +69,7 @@ void constructTour(int tour[],double &time){
     time=0;
 
     for(int i=1;i<N;i++){
+
         int next=selectNext(current,visited);
 
         tour[i]=next;
@@ -65,7 +80,28 @@ void constructTour(int tour[],double &time){
     }
 }
 
+// Pheromone evaporation
+void evaporate(){
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
+            pheromone[i][j]*=(1-rho);
+        }
+    }
+}
+
+// Pheromone deposition
+void deposit(int tour[],double time){
+    for(int i=0;i<N-1;i++){
+        int a=tour[i];
+        int b=tour[i+1];
+
+        pheromone[a][b]+=Q/time;
+    }
+}
+
 int main(){
+
+    srand(1);
     initialize();
 
     int bestTour[N];
@@ -73,45 +109,47 @@ int main(){
 
     cout<<"Job Scheduling using ACO\n";
 
+    // ACO iterations
     for(int it=0;it<ITER;it++){
+
+        int tours[ANT][N];
+        double times[ANT];
 
         for(int a=0;a<ANT;a++){
 
-            int tour[N];
-            double time;
+            constructTour(tours[a],times[a]);
 
-            constructTour(tour,time);
+            if(times[a]<bestTime){
 
-            if(time<bestTime){
-                bestTime=time;
+                bestTime=times[a];
 
-                for(int i=0;i<N;i++)
-                    bestTour[i]=tour[i];
+                for(int j=0;j<N;j++){
+                    bestTour[j]=tours[a][j];
+                }
             }
         }
 
-        // Pheromone evaporation
-        for(int i=0;i<N;i++)
-            for(int j=0;j<N;j++)
-                pheromone[i][j]*=0.5;
+        evaporate();
 
-        // Pheromone deposition
-        for(int i=0;i<N-1;i++){
-            int a=bestTour[i];
-            int b=bestTour[i+1];
-
-            pheromone[a][b]+=1.0/bestTime;
+        for(int a=0;a<ANT;a++){
+            deposit(tours[a],times[a]);
         }
+
+        cout<<"Iteration "<<it+1
+            <<" Best Time: "<<bestTime<<endl;
     }
 
-    cout<<"Best Job Sequence: ";
+    cout<<"\nBest Job Sequence:\n";
 
-    for(int i=0;i<N;i++)
-        cout<<bestTour[i]+1<<" -> ";
+    for(int i=0;i<N;i++){
+        cout<<bestTour[i]+1;
 
-    cout<<"END";
+        if(i<N-1)
+            cout<<" -> ";
+    }
 
-    cout<<"\nMinimum Production Time: "<<bestTime<<endl;
+    cout<<"\nMinimum Production Time: "
+        <<bestTime<<endl;
 
     return 0;
 }
