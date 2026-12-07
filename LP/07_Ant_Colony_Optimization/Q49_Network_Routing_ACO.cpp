@@ -1,6 +1,8 @@
 
 #include<iostream>
 #include<cstdlib>
+#include<ctime>
+#include<cmath>
 using namespace std;
 
 #define N 10
@@ -22,19 +24,29 @@ double cost[N][N]={
 
 double pheromone[N][N];
 
+double alpha=1,beta=2,rho=0.5,Q=1;
+
+// Initialize pheromone
 void initialize(){
-    for(int i=0;i<N;i++)
-        for(int j=0;j<N;j++)
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
             pheromone[i][j]=1;
+        }
+    }
 }
 
+// Select next location
 int selectNext(int current,bool visited[]){
     int next=-1;
     double best=-1;
 
     for(int i=0;i<N;i++){
-        if(cost[current][i]>0 && !visited[i]){
-            double score=pheromone[current][i]/cost[current][i];
+        if(!visited[i] && cost[current][i]>0){
+
+            double heuristic=1.0/cost[current][i];
+
+            double score=pow(pheromone[current][i],alpha)
+                        *pow(heuristic,beta);
 
             if(score>best){
                 best=score;
@@ -42,9 +54,11 @@ int selectNext(int current,bool visited[]){
             }
         }
     }
+
     return next;
 }
 
+// Construct network route
 bool constructRoute(int route[],int &count,double &total){
     bool visited[N]={false};
 
@@ -55,19 +69,49 @@ bool constructRoute(int route[],int &count,double &total){
     total=0;
 
     while(current!=N-1){
+
         int next=selectNext(current,visited);
 
-        if(next==-1) return false;
+        if(next==-1){
+            return false;
+        }
 
         total+=cost[current][next];
+
         route[count++]=next;
         visited[next]=true;
+
         current=next;
     }
+
     return true;
 }
 
+// Pheromone evaporation
+void evaporate(){
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
+            pheromone[i][j]*=(1-rho);
+        }
+    }
+}
+
+// Pheromone deposition
+void deposit(int route[],int count,double total){
+    if(total>=999999) return;
+
+    for(int i=0;i<count-1;i++){
+        int a=route[i];
+        int b=route[i+1];
+
+        pheromone[a][b]+=Q/total;
+        pheromone[b][a]+=Q/total;
+    }
+}
+
 int main(){
+
+    srand(1);
     initialize();
 
     int bestRoute[N];
@@ -76,49 +120,50 @@ int main(){
 
     cout<<"Network Routing using ACO\n";
 
+    // ACO iterations
     for(int it=0;it<ITER;it++){
+
+        int routes[ANT][N];
+        int counts[ANT];
+        double totals[ANT];
 
         for(int a=0;a<ANT;a++){
 
-            int route[N],count;
-            double total;
+            if(constructRoute(routes[a],counts[a],totals[a])){
 
-            if(constructRoute(route,count,total)){
-                if(total<bestCost){
-                    bestCost=total;
-                    bestCount=count;
+                if(totals[a]<bestCost){
 
-                    for(int i=0;i<count;i++)
-                        bestRoute[i]=route[i];
+                    bestCost=totals[a];
+                    bestCount=counts[a];
+
+                    for(int j=0;j<bestCount;j++){
+                        bestRoute[j]=routes[a][j];
+                    }
                 }
             }
         }
 
-        // Pheromone evaporation
-        for(int i=0;i<N;i++)
-            for(int j=0;j<N;j++)
-                pheromone[i][j]*=0.5;
+        evaporate();
 
-        // Pheromone update
-        if(bestCost<999999){
-            for(int i=0;i<bestCount-1;i++){
-                int a=bestRoute[i];
-                int b=bestRoute[i+1];
-
-                pheromone[a][b]+=1.0/bestCost;
-                pheromone[b][a]+=1.0/bestCost;
-            }
+        for(int a=0;a<ANT;a++){
+            deposit(routes[a],counts[a],totals[a]);
         }
+
+        cout<<"Iteration "<<it+1
+            <<" Best Cost: "<<bestCost<<endl;
     }
 
-    cout<<"Best Network Path: ";
+    cout<<"\nBest Network Path:\n";
 
     for(int i=0;i<bestCount;i++){
         cout<<bestRoute[i];
-        if(i<bestCount-1) cout<<" -> ";
+
+        if(i<bestCount-1)
+            cout<<" -> ";
     }
 
-    cout<<"\nMinimum Routing Cost: "<<bestCost<<endl;
+    cout<<"\nMinimum Routing Cost: "
+        <<bestCost<<endl;
 
     return 0;
 }
