@@ -1,13 +1,14 @@
 
 #include<iostream>
 #include<cstdlib>
+#include<ctime>
+#include<cmath>
 using namespace std;
 
 #define N 9
 #define ANT 4
 #define ITER 50
 
-// Distance matrix
 double cost[N][N]={
     {0,4,2,7,3,8,6,5,9},
     {4,0,5,3,6,7,4,8,5},
@@ -22,19 +23,29 @@ double cost[N][N]={
 
 double pheromone[N][N];
 
+double alpha=1,beta=2,rho=0.5,Q=1;
+
+// Initialize pheromone
 void initialize(){
-    for(int i=0;i<N;i++)
-        for(int j=0;j<N;j++)
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
             pheromone[i][j]=1;
+        }
+    }
 }
 
+// Select next location
 int selectNext(int current,bool visited[]){
     int next=-1;
     double best=-1;
 
     for(int i=0;i<N;i++){
         if(!visited[i] && cost[current][i]>0){
-            double score=pheromone[current][i]/cost[current][i];
+
+            double heuristic=1.0/cost[current][i];
+
+            double score=pow(pheromone[current][i],alpha)
+                        *pow(heuristic,beta);
 
             if(score>best){
                 best=score;
@@ -42,9 +53,11 @@ int selectNext(int current,bool visited[]){
             }
         }
     }
+
     return next;
 }
 
+// Construct tourist tour
 void constructTour(int tour[],double &distance){
     bool visited[N]={false};
 
@@ -54,6 +67,7 @@ void constructTour(int tour[],double &distance){
     distance=0;
 
     for(int i=1;i<N;i++){
+
         int next=selectNext(current,visited);
 
         tour[i]=next;
@@ -63,10 +77,40 @@ void constructTour(int tour[],double &distance){
         current=next;
     }
 
+    // Return to starting location
     distance+=cost[current][0];
 }
 
+// Pheromone evaporation
+void evaporate(){
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
+            pheromone[i][j]*=(1-rho);
+        }
+    }
+}
+
+// Pheromone deposition
+void deposit(int tour[],double distance){
+
+    for(int i=0;i<N-1;i++){
+        int a=tour[i];
+        int b=tour[i+1];
+
+        pheromone[a][b]+=Q/distance;
+        pheromone[b][a]+=Q/distance;
+    }
+
+    // Deposit pheromone on return path
+    int last=tour[N-1];
+
+    pheromone[last][0]+=Q/distance;
+    pheromone[0][last]+=Q/distance;
+}
+
 int main(){
+
+    srand(1);
     initialize();
 
     int bestTour[N];
@@ -74,49 +118,46 @@ int main(){
 
     cout<<"Tourist Route Recommendation using ACO\n";
 
+    // ACO iterations
     for(int it=0;it<ITER;it++){
+
+        int tours[ANT][N];
+        double distances[ANT];
 
         for(int a=0;a<ANT;a++){
 
-            int tour[N];
-            double distance;
+            constructTour(tours[a],distances[a]);
 
-            constructTour(tour,distance);
+            if(distances[a]<bestDistance){
 
-            if(distance<bestDistance){
-                bestDistance=distance;
+                bestDistance=distances[a];
 
-                for(int i=0;i<N;i++)
-                    bestTour[i]=tour[i];
+                for(int j=0;j<N;j++){
+                    bestTour[j]=tours[a][j];
+                }
             }
         }
 
-        // Pheromone evaporation
-        for(int i=0;i<N;i++)
-            for(int j=0;j<N;j++)
-                pheromone[i][j]*=0.5;
+        evaporate();
 
-        // Pheromone deposition
-        for(int i=0;i<N-1;i++){
-            int a=bestTour[i];
-            int b=bestTour[i+1];
-
-            pheromone[a][b]+=1.0/bestDistance;
-            pheromone[b][a]+=1.0/bestDistance;
+        for(int a=0;a<ANT;a++){
+            deposit(tours[a],distances[a]);
         }
 
-        pheromone[bestTour[N-1]][0]+=1.0/bestDistance;
-        pheromone[0][bestTour[N-1]]+=1.0/bestDistance;
+        cout<<"Iteration "<<it+1
+            <<" Best Distance: "<<bestDistance<<endl;
     }
 
-    cout<<"Best Tourist Route: ";
+    cout<<"\nBest Tourist Route:\n";
 
-    for(int i=0;i<N;i++)
+    for(int i=0;i<N;i++){
         cout<<bestTour[i]<<" -> ";
+    }
 
     cout<<"0";
 
-    cout<<"\nMinimum Distance: "<<bestDistance<<endl;
+    cout<<"\nMinimum Distance: "
+        <<bestDistance<<endl;
 
     return 0;
 }
